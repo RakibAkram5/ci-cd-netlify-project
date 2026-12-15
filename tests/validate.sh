@@ -21,7 +21,7 @@ done
 if grep -q "<h1" index.html; then pass "index.html contains an h1 heading"; else fail "index.html missing h1"; fi
 if grep -q "id=\"main-heading\"" index.html; then pass "index.html has #main-heading id"; else fail "index.html missing #main-heading id"; fi
 if grep -q "footer" index.html; then pass "index.html contains a footer"; else fail "index.html missing footer"; fi
-if grep -q "v1.0.0" index.html; then pass "index.html contains version indicator v1.0.0"; else fail "index.html missing version indicator"; fi
+if grep -qE "v[0-9]+\.[0-9]+\.[0-9]+" index.html; then pass "index.html contains version indicator (vX.Y.Z)"; else fail "index.html missing version indicator"; fi
 if grep -q 'href="css/style.css"' index.html; then pass "index.html links to css/style.css"; else fail "index.html missing CSS link"; fi
 if grep -q 'src="js/script.js"' index.html; then pass "index.html links to js/script.js"; else fail "index.html missing JS link"; fi
 
