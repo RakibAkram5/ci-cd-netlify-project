@@ -1,5 +1,7 @@
 # CI/CD Netlify Project
 
+**Live Website:** https://ci-cd-netlify-project-rakib-2026.netlify.app
+
 A professional static website deployed through an automated CI/CD pipeline using **GitHub Actions** and **Netlify**, with an **Apache JMeter** load-test plan (up to 10,000 virtual users).
 
 This project is built to demonstrate the full DevOps flow: code change → push to GitHub → automatic validation → automatic deployment → live site updated.
@@ -11,7 +13,7 @@ This project is built to demonstrate the full DevOps flow: code change → push 
 - **GitHub Repository:** https://github.com/RakibAkram5/ci-cd-netlify-project
 - **Live Website (Netlify):** https://ci-cd-netlify-project-rakib-2026.netlify.app
 
-- **GitHub Actions (latest successful run):** https://github.com/RakibAkram5/ci-cd-netlify-project/actions/runs/49467591570
+- **GitHub Actions (latest successful run):** https://github.com/RakibAkram5/ci-cd-netlify-project/actions/runs/49468778196
 
 > Both links were verified after a successful deployment. The live-change demo (heading changed to lowercase) was pushed and confirmed live.
 
