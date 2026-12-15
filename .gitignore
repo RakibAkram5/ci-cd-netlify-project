@@ -1,0 +1,27 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Environment / secrets
+.env
+.env.*
+*.local
+
+# Netlify local folder
+.netlify/
+
+# JMeter results (generated, can be large)
+jmeter/results/
+*.jtl
+*.log
+jmeter/dashboard/
+
+# Node (if ever added)
+node_modules/
+
+# Python
+__pycache__/
+*.pyc

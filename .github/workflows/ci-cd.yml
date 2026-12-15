@@ -1,0 +1,76 @@
+name: CI/CD Pipeline - Validate and Deploy to Netlify
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - ".github/workflows/ci-cd.yml"
+      - "tests/**"
+  workflow_dispatch:
+
+concurrency:
+  group: netlify-deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-and-deploy:
+    name: Validate and Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install validation tools
+        run: |
+          npm install -g html-validate
+
+      - name: Validate HTML
+        run: |
+          echo "Running HTML validation..."
+          html-validate "index.html"
+
+      - name: Run project tests
+        run: |
+          echo "Running project validation script..."
+          bash tests/validate.sh
+
+      - name: Install Netlify CLI
+        run: |
+          npm install -g netlify-cli
+
+      - name: Deploy to Netlify (production)
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
+            echo "ERROR: NETLIFY_AUTH_TOKEN secret is not set."
+            exit 1
+          fi
+          if [ -z "$NETLIFY_SITE_ID" ]; then
+            echo "ERROR: NETLIFY_SITE_ID secret is not set."
+            exit 1
+          fi
+          echo "Deploying to Netlify production site..."
+          netlify deploy \
+            --dir=. \
+            --prod \
+            --site="$NETLIFY_SITE_ID" \
+            --auth="$NETLIFY_AUTH_TOKEN" \
+            --message="Deploy from GitHub Actions: ${GITHUB_SHA}"
+
+      - name: Deployment summary
+        if: success()
+        run: |
+          echo "✅ Validation passed and site deployed to Netlify."
+          echo "Commit: $GITHUB_SHA"
