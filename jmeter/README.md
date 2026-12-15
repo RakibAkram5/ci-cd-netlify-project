@@ -4,7 +4,7 @@ This folder contains a JMeter test plan to load-test the deployed Netlify websit
 
 ## Files
 
-- `load-test.jmx` — JMeter test plan (property-driven)
+- `load-test.jmx` — JMeter test plan (10,000-user, property-driven)
 - `README.md` — this guide
 - `results/` — (generated) CSV/JTL results and HTML dashboard (not committed)
 
@@ -69,12 +69,19 @@ The `.jmx` is parameterized. You can override these with `-J`:
 | `host` | `example.netlify.app` | Your Netlify domain (no https://) |
 | `port` | `443` | Port |
 | `path` | `/` | Path to request |
-| `users` | `100` | Number of virtual users (threads) |
-| `rampup` | `60` | Ramp-up time in seconds |
-| `duration` | `120` | Test duration in seconds |
+| `users` | `10000` | Number of virtual users (threads) |
+| `rampup` | `600` | Ramp-up time in seconds |
+| `duration` | `300` | Test duration in seconds |
 | `thinktime` | `2000` | Delay between requests per user (ms) |
 
 ## Recommended staged execution
+
+## GitHub Actions: 1,000-user test
+
+The workflow `.github/workflows/jmeter-1000-users.yml` runs the JMeter plan with
+1,000 virtual users. Start it from GitHub: **Actions** → **JMeter Load Test - 1000
+Users** → **Run workflow**. Enter the Netlify host without `https://`, then download
+the generated report from the workflow artifacts.
 
 > Replace `YOUR-SITE.netlify.app` with your real Netlify site domain.
 
@@ -117,7 +124,7 @@ mkdir -p jmeter/results
   -Jusers=1000 -Jrampup=300 -Jduration=300 -Jthinktime=2000
 ```
 
-### Stage 4 — Full test (10,000 users, staged ramp-up)
+### Full test — 10,000 users, staged ramp-up
 
 Only run this after earlier stages are stable.
 
@@ -129,6 +136,9 @@ Only run this after earlier stages are stable.
   -Jhost=YOUR-SITE.netlify.app \
   -Jusers=10000 -Jrampup=600 -Jduration=300 -Jthinktime=2000
 ```
+
+The same 10,000-user configuration is also the default in `load-test.jmx`, so the
+`-Jusers`, `-Jrampup`, and `-Jduration` flags may be omitted when using those defaults.
 
 **Notes for the 10k run:**
 - `rampup=600` means JMeter adds users gradually over 10 minutes (about ~16-17 users/sec), which is much safer than starting all at once.

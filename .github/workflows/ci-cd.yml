@@ -8,6 +8,7 @@ on:
       - "index.html"
       - "css/**"
       - "js/**"
+      - "jmeter/**"
       - ".github/workflows/ci-cd.yml"
       - "tests/**"
   workflow_dispatch:

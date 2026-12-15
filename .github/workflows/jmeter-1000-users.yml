@@ -1,0 +1,49 @@
+name: JMeter Load Test - 1000 Users
+
+on:
+  workflow_dispatch:
+    inputs:
+      host:
+        description: "Netlify host without https://"
+        required: true
+        default: "ci-cd-netlify-project-rakib-2026.netlify.app"
+
+jobs:
+  load-test:
+    name: Run JMeter with 1000 virtual users
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Apache JMeter
+        run: |
+          curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-5.6.3.tgz -o /tmp/jmeter.tgz
+          tar -xzf /tmp/jmeter.tgz -C /tmp
+
+      - name: Run 1000-user load test
+        run: |
+          mkdir -p jmeter/results
+          /tmp/apache-jmeter-5.6.3/bin/jmeter -n \
+            -t jmeter/load-test.jmx \
+            -l jmeter/results/1000-users.jtl \
+            -e -o jmeter/results/1000-users-report \
+            -Jhost="${{ inputs.host }}" \
+            -Jusers=1000 \
+            -Jrampup=300 \
+            -Jduration=300 \
+            -Jthinktime=2000
+
+      - name: Upload JMeter report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-1000-users-report
+          path: jmeter/results/
