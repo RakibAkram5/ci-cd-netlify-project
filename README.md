@@ -9,9 +9,11 @@ This project is built to demonstrate the full DevOps flow: code change → push 
 ## Live Links
 
 - **GitHub Repository:** https://github.com/RakibAkram5/ci-cd-netlify-project
-- **Live Website (Netlify):** _Will be added after Netlify deployment is connected and verified (see Deployment section below)._
+- **Live Website (Netlify):** https://ci-cd-netlify-project-rakib-2026.netlify.app
 
-> Note: The live URL is only confirmed after a real deployment succeeds and the site is checked.
+- **GitHub Actions (latest successful run):** https://github.com/RakibAkram5/ci-cd-netlify-project/actions/runs/49467591570
+
+> Both links were verified after a successful deployment. The live-change demo (heading changed to lowercase) was pushed and confirmed live.
 
 ---
 
