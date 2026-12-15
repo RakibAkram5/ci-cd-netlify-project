@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   validate-and-deploy:
-    name: Validate and Deploy
+    name: Validate, Deploy and Performance Test
     runs-on: ubuntu-latest
 
     steps:
@@ -30,6 +30,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+
+      - name: Set up Java (required for JMeter)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
       - name: Install validation tools
         run: |
@@ -50,6 +56,7 @@ jobs:
           npm install -g netlify-cli
 
       - name: Deploy to Netlify (production)
+        id: deploy
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
@@ -66,12 +73,56 @@ jobs:
           netlify deploy \
             --dir=. \
             --prod \
+            --json \
             --site="$NETLIFY_SITE_ID" \
             --auth="$NETLIFY_AUTH_TOKEN" \
-            --message="Deploy from GitHub Actions: ${GITHUB_SHA}"
+            --message="Deploy from GitHub Actions: ${GITHUB_SHA}" > deploy.json
+
+          SITE_URL=$(jq -r '.url // .deploy_url' deploy.json)
+          echo "Deployed URL: $SITE_URL"
+          HOST=$(echo "$SITE_URL" | sed -E 's#https?://##; s#/.*##')
+          echo "host=$HOST" >> "$GITHUB_OUTPUT"
+
+      - name: Install Apache JMeter
+        run: |
+          JMETER_VERSION=5.6.3
+          wget -q "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"
+          tar -xzf "apache-jmeter-${JMETER_VERSION}.tgz"
+          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Run JMeter performance test
+        run: |
+          mkdir -p jmeter-results
+          jmeter -n \
+            -t jmeter/test-plan.jmx \
+            -l jmeter-results/results.jtl \
+            -e -o jmeter-results/report \
+            -Jhost="${{ steps.deploy.outputs.host }}" \
+            -Jprotocol=https \
+            -Jport=443 \
+            -Jthreads=10 \
+            -Jrampup=5 \
+            -Jloops=5
+
+      - name: Check JMeter results (fail on errors)
+        run: |
+          TOTAL=$(tail -n +2 jmeter-results/results.jtl | wc -l)
+          FAILED=$(tail -n +2 jmeter-results/results.jtl | awk -F',' '$8=="false"' | wc -l)
+          echo "Total samples: $TOTAL, Failed: $FAILED"
+          if [ "$FAILED" -gt 0 ]; then
+            echo "ERROR: JMeter test had failed requests."
+            exit 1
+          fi
+
+      - name: Upload JMeter report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jmeter-report
+          path: jmeter-results/
 
       - name: Deployment summary
         if: success()
         run: |
-          echo "✅ Validation passed and site deployed to Netlify."
+          echo "✅ Validation passed, site deployed and JMeter test passed."
           echo "Commit: $GITHUB_SHA"
