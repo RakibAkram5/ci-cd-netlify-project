@@ -47,5 +47,5 @@
   }
 
   // Small console signature for verification
-  console.log("CI/CD Netlify Project loaded. Version: v1.0.0");
+  console.log("CI/CD Netlify Project loaded. Version: v1.0.3");
 })();

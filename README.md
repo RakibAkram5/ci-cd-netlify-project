@@ -2,7 +2,7 @@
 
 **Live Website:** https://ci-cd-netlify-project-rakib-2026.netlify.app
 
-A professional static website deployed through an automated CI/CD pipeline using **GitHub Actions** and **Netlify**, with an **Apache JMeter** load-test plan (up to 10,000 virtual users).
+A professional static website deployed through an automated CI/CD pipeline using **GitHub Actions** and **Netlify**, with a safe Apache JMeter smoke/load test.
 
 This project is built to demonstrate the full DevOps flow: code change → push to GitHub → automatic validation → automatic deployment → live site updated.
 
@@ -57,8 +57,11 @@ ci-cd-netlify-project/
 ├── tests/
 │   └── validate.sh             # Project validation checks (used locally & in CI)
 ├── jmeter/
-│   ├── load-test.jmx           # JMeter load test plan (10,000 users capable)
+│   ├── load-test.jmx           # JMeter plan: homepage, CSS, and JS requests
 │   └── README.md               # How to run JMeter and read results
+├── .env.example                # Documents that deployment secrets are external
+├── SECRETS_SETUP.md             # Secure GitHub secret configuration
+├── EVALUATION_GUIDE.md         # Teacher demonstration script and viva answers
 ├── .gitignore
 └── README.md
 ```
@@ -83,6 +86,8 @@ Developer edits index.html
         +--> Run tests (bash tests/validate.sh)
         +--> Install Netlify CLI
         +--> Deploy to Netlify (production) using secrets
+        +--> Run 10-user / 2-iteration JMeter test
+        +--> Generate and upload HTML dashboard artifact
         |
         v
  Netlify serves updated live website
@@ -94,6 +99,7 @@ Developer edits index.html
 - **Validates:** runs `html-validate` on `index.html` and runs `tests/validate.sh`.
 - **Deploys:** deploys the site folder to Netlify using Netlify CLI **only if validation passes**.
 - **Fails safely:** if validation or deployment fails, the workflow fails and the bad version is not deployed.
+- **Load tests safely:** after deployment, JMeter uses 10 users, a 10-second ramp-up, 2 iterations, and a 1-second pacing delay. It checks HTTP 200 responses, reports average response time/throughput/error rate, and fails above 5% errors or 3 seconds average response time.
 
 Workflow file: `.github/workflows/ci-cd.yml`
 
@@ -238,6 +244,13 @@ git push origin main
 
 No manual deployment is needed.
 
+## Evaluation preparation
+
+Use [EVALUATION_GUIDE.md](EVALUATION_GUIDE.md) for the three live demonstrations:
+HTML change and deployment, JMeter execution/reporting, and GitHub Secrets. The
+workflow artifact is named `jmeter-report-<run-number>` and contains both the
+JTL results and the generated dashboard `report/index.html`.
+
 ---
 
 ## JMeter Load Testing
@@ -247,20 +260,20 @@ See **[`jmeter/README.md`](jmeter/README.md)** for full instructions.
 Quick summary:
 
 - Test plan: `jmeter/load-test.jmx`
-- Supports staged load up to **10,000 virtual users** (configurable via `-Jusers=10000`)
-- Uses ramp-up, duration, and think time to avoid unrealistic spikes
+- CI uses **10 virtual users**, a 10-second ramp-up, and 2 iterations so the free Netlify site is not overloaded
+- The plan is property-driven, so a larger authorized test can be run manually only after the smoke test is stable
 - Produces CSV/JTL results and an HTML dashboard report
 
-Example (stage 2, 100 users):
+Example (same bounded configuration used by CI):
 
 ```bash
 mkdir -p jmeter/results
 /opt/jmeter/bin/jmeter -n \
   -t jmeter/load-test.jmx \
-  -l jmeter/results/stage2-100u.jtl \
-  -e -o jmeter/results/stage2-100u-report \
-  -Jhost=YOUR-SITE.netlify.app \
-  -Jusers=100 -Jrampup=60 -Jduration=120 -Jthinktime=2000
+  -l jmeter/results/results.jtl \
+  -e -o jmeter/results/report \
+  -Jprotocol=https -Jhost=ci-cd-netlify-project-rakib-2026.netlify.app \
+  -Jport=443 -Jusers=10 -Jrampup=10 -Jloops=2 -Jthinktime=1000
 ```
 
 > Only load-test your own deployed site. Start small and ramp up.

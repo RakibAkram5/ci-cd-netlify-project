@@ -13,7 +13,7 @@ echo "=== Running project validation tests ==="
 echo
 
 # 1. Required files exist
-for f in index.html css/style.css js/script.js README.md .github/workflows/ci-cd.yml; do
+for f in index.html css/style.css js/script.js README.md SECRETS_SETUP.md .env.example .github/workflows/ci-cd.yml tests/check_jmeter.py jmeter/load-test.jmx; do
   if [ -f "$f" ]; then pass "File exists: $f"; else fail "Missing file: $f"; fi
 done
 
@@ -44,6 +44,12 @@ if grep -RInE "(NETLIFY_AUTH_TOKEN|NETLIFY_SITE_ID)\s*[:=]\s*['\"][A-Za-z0-9_\-]
   fail "Possible hardcoded secret found in source files"
 else
   pass "No hardcoded Netlify secrets found in source files"
+fi
+
+if grep -RInE "(password|passwd)\s*[:=]" index.html css js .github/workflows .env.example 2>/dev/null; then
+  fail "Possible hardcoded password found in project files"
+else
+  pass "No hardcoded passwords found in project files"
 fi
 
 echo

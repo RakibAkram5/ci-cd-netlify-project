@@ -234,6 +234,53 @@ code {
   gap: 16px;
 }
 
+.deployment-banner {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 680px;
+  margin-top: 24px;
+  padding: 14px 18px;
+  color: var(--primary-dark);
+  background: rgba(230, 242, 239, 0.86);
+  border: 1px solid #b9ddd3;
+  border-radius: 12px;
+}
+
+.deployment-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  color: #fff;
+  background: var(--primary);
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.deployment-banner strong,
+.deployment-banner span:not(.deployment-icon):not(.deployment-tag) {
+  display: block;
+}
+
+.deployment-banner span:not(.deployment-icon):not(.deployment-tag) {
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.deployment-tag {
+  margin-left: auto;
+  padding: 4px 9px;
+  color: var(--primary-dark);
+  background: #fff;
+  border: 1px solid #b9ddd3;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
 .meta-card {
   background: var(--surface);
   border: 1px solid var(--border);

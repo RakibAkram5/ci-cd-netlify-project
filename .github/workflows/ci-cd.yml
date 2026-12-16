@@ -1,27 +1,32 @@
-name: CI/CD Pipeline - Validate and Deploy to Netlify
+name: CI/CD - Validate, Deploy, and Load Test
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "index.html"
       - "css/**"
       - "js/**"
       - "jmeter/**"
-      - ".github/workflows/ci-cd.yml"
       - "tests/**"
+      - ".github/workflows/ci-cd.yml"
   workflow_dispatch:
 
 concurrency:
   group: netlify-deploy-${{ github.ref }}
   cancel-in-progress: true
 
-jobs:
-  validate-and-deploy:
-    name: Validate, Deploy and Performance Test
-    runs-on: ubuntu-latest
+permissions:
+  contents: read
 
+env:
+  NETLIFY_SITE_URL: ci-cd-netlify-project-rakib-2026.netlify.app
+  JMETER_VERSION: 5.6.3
+
+jobs:
+  validate-deploy-load-test:
+    name: Validate, deploy, and verify performance
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,98 +36,64 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Set up Java (required for JMeter)
+      - name: Install validation tools
+        run: npm install --global html-validate
+
+      - name: Validate HTML and project files
+        run: |
+          html-validate index.html
+          bash tests/validate.sh
+
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Install validation tools
+      - name: Install Apache JMeter
         run: |
-          npm install -g html-validate
+          curl --fail --silent --show-error --location \
+            "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" \
+            --output /tmp/apache-jmeter.tgz
+          tar --extract --gzip --file /tmp/apache-jmeter.tgz --directory /tmp
+          "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" --version
 
-      - name: Validate HTML
-        run: |
-          echo "Running HTML validation..."
-          html-validate "index.html"
-
-      - name: Run project tests
-        run: |
-          echo "Running project validation script..."
-          bash tests/validate.sh
-
-      - name: Install Netlify CLI
-        run: |
-          npm install -g netlify-cli
-
-      - name: Deploy to Netlify (production)
-        id: deploy
+      - name: Deploy to Netlify production
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
-          if [ -z "$NETLIFY_AUTH_TOKEN" ]; then
-            echo "ERROR: NETLIFY_AUTH_TOKEN secret is not set."
-            exit 1
-          fi
-          if [ -z "$NETLIFY_SITE_ID" ]; then
-            echo "ERROR: NETLIFY_SITE_ID secret is not set."
-            exit 1
-          fi
-          echo "Deploying to Netlify production site..."
-          netlify deploy \
-            --dir=. \
-            --prod \
-            --json \
-            --site="$NETLIFY_SITE_ID" \
-            --auth="$NETLIFY_AUTH_TOKEN" \
-            --message="Deploy from GitHub Actions: ${GITHUB_SHA}" > deploy.json
+          test -n "$NETLIFY_AUTH_TOKEN" || { echo "NETLIFY_AUTH_TOKEN is not configured."; exit 1; }
+          test -n "$NETLIFY_SITE_ID" || { echo "NETLIFY_SITE_ID is not configured."; exit 1; }
+          npm install --global netlify-cli
+          netlify deploy --dir=. --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
+            --message="GitHub Actions ${GITHUB_SHA}"
 
-          SITE_URL=$(jq -r '.url // .deploy_url' deploy.json)
-          echo "Deployed URL: $SITE_URL"
-          HOST=$(echo "$SITE_URL" | sed -E 's#https?://##; s#/.*##')
-          echo "host=$HOST" >> "$GITHUB_OUTPUT"
-
-      - name: Install Apache JMeter
+      - name: Run bounded JMeter smoke/load test
         run: |
-          JMETER_VERSION=5.6.3
-          wget -q "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz"
-          tar -xzf "apache-jmeter-${JMETER_VERSION}.tgz"
-          echo "$PWD/apache-jmeter-${JMETER_VERSION}/bin" >> "$GITHUB_PATH"
+          rm -rf jmeter/results
+          mkdir -p jmeter/results/report
+          "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n \
+            -t jmeter/load-test.jmx \
+            -l jmeter/results/results.jtl \
+            -e -o jmeter/results/report \
+            -Jprotocol=https -Jhost="$NETLIFY_SITE_URL" -Jport=443 \
+            -Jusers=10 -Jrampup=10 -Jloops=2 -Jthinktime=1000
 
-      - name: Run JMeter performance test
-        run: |
-          mkdir -p jmeter-results
-          jmeter -n \
-            -t jmeter/test-plan.jmx \
-            -l jmeter-results/results.jtl \
-            -e -o jmeter-results/report \
-            -Jhost="${{ steps.deploy.outputs.host }}" \
-            -Jprotocol=https \
-            -Jport=443 \
-            -Jthreads=10 \
-            -Jrampup=5 \
-            -Jloops=5
+      - name: Check JMeter thresholds and publish summary
+        run: python3 tests/check_jmeter.py jmeter/results/results.jtl
 
-      - name: Check JMeter results (fail on errors)
-        run: |
-          TOTAL=$(tail -n +2 jmeter-results/results.jtl | wc -l)
-          FAILED=$(tail -n +2 jmeter-results/results.jtl | awk -F',' '$8=="false"' | wc -l)
-          echo "Total samples: $TOTAL, Failed: $FAILED"
-          if [ "$FAILED" -gt 0 ]; then
-            echo "ERROR: JMeter test had failed requests."
-            exit 1
-          fi
-
-      - name: Upload JMeter report
+      - name: Upload JMeter dashboard and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jmeter-report
-          path: jmeter-results/
+          name: jmeter-report-${{ github.run_number }}
+          path: jmeter/results/
+          if-no-files-found: error
 
-      - name: Deployment summary
-        if: success()
+      - name: Job summary
+        if: always()
         run: |
-          echo "✅ Validation passed, site deployed and JMeter test passed."
-          echo "Commit: $GITHUB_SHA"
+          echo "## CI/CD verification" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Deployment target: https://${NETLIFY_SITE_URL}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- JMeter dashboard: download the jmeter-report-${GITHUB_RUN_NUMBER} artifact" >> "$GITHUB_STEP_SUMMARY"

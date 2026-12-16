@@ -8,6 +8,7 @@ Thumbs.db
 # Environment / secrets
 .env
 .env.*
+!.env.example
 *.local
 
 # Netlify local folder
@@ -18,6 +19,9 @@ jmeter/results/
 *.jtl
 *.log
 jmeter/dashboard/
+
+# Local deployment/tool output
+netlify.toml
 
 # Node (if ever added)
 node_modules/
