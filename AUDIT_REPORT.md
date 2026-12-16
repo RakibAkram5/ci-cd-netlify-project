@@ -36,14 +36,13 @@ The workflow runs on pushes to `main` and manual `workflow_dispatch` runs. Its
 order is:
 
 ```text
-Checkout
+Checkout exact SHA
   → HTML/project validation
-  → Java setup
-  → Apache JMeter installation
+  → Java and Apache JMeter setup
+  → JMeter test against current live Netlify site
+  → Threshold check and HTML dashboard artifact
   → Netlify production deployment
-  → JMeter test against Netlify
-  → Threshold check
-  → HTML dashboard and JTL artifact upload
+  → Live HTML verification
 ```
 
 Deployment credentials are injected only through:
@@ -58,7 +57,7 @@ The workflow does not require a password, Vercel token, Product ID, or
 
 ## JMeter audit
 
-Test plan: `jmeter/load-test.jmx`
+Test plan: `tests/jmeter/load-test.jmx`
 
 - Virtual users: **10**
 - Ramp-up: **10 seconds**

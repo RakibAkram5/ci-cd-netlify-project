@@ -57,8 +57,10 @@ ci-cd-netlify-project/
 ├── tests/
 │   └── validate.sh             # Project validation checks (used locally & in CI)
 ├── jmeter/
-│   ├── load-test.jmx           # JMeter plan: homepage, CSS, and JS requests
+│   ├── load-test.jmx           # Legacy/local JMeter plan
 │   └── README.md               # How to run JMeter and read results
+├── tests/
+│   └── jmeter/load-test.jmx    # CI JMeter plan: homepage, CSS, and JS requests
 ├── .env.example                # Documents that deployment secrets are external
 ├── SECRETS_SETUP.md             # Secure GitHub secret configuration
 ├── EVALUATION_GUIDE.md         # Teacher demonstration script and viva answers
@@ -99,9 +101,11 @@ Developer edits index.html
 - **Validates:** runs `html-validate` on `index.html` and runs `tests/validate.sh`.
 - **Deploys:** deploys the site folder to Netlify using Netlify CLI **only if validation passes**.
 - **Fails safely:** if validation or deployment fails, the workflow fails and the bad version is not deployed.
-- **Load tests safely:** after deployment, JMeter uses 10 users, a 10-second ramp-up, 2 iterations, and a 1-second pacing delay. It checks HTTP 200 responses, reports average response time/throughput/error rate, and fails above 5% errors or 3 seconds average response time.
+- **Load tests safely:** before production deployment, JMeter uses 10 users, a 10-second ramp-up, 2 iterations, and a 1-second pacing delay against the current live site. It checks HTTP 200 responses, reports average response time/throughput/error rate, and fails above 5% errors or 3 seconds average response time.
 
-Workflow file: `.github/workflows/ci-cd.yml`
+Workflow file: `.github/workflows/ci-cd.yml`. The workflow runs JMeter against
+the current live site before production deployment; a failed mandatory test
+prevents the deploy. Pull requests run validation and JMeter but do not deploy.
 
 ---
 
@@ -259,7 +263,7 @@ See **[`jmeter/README.md`](jmeter/README.md)** for full instructions.
 
 Quick summary:
 
-- Test plan: `jmeter/load-test.jmx`
+- Test plan: `tests/jmeter/load-test.jmx`
 - CI uses **10 virtual users**, a 10-second ramp-up, and 2 iterations so the free Netlify site is not overloaded
 - The plan is property-driven, so a larger authorized test can be run manually only after the smoke test is stable
 - Produces CSV/JTL results and an HTML dashboard report
@@ -269,7 +273,7 @@ Example (same bounded configuration used by CI):
 ```bash
 mkdir -p jmeter/results
 /opt/jmeter/bin/jmeter -n \
-  -t jmeter/load-test.jmx \
+  -t tests/jmeter/load-test.jmx \
   -l jmeter/results/results.jtl \
   -e -o jmeter/results/report \
   -Jprotocol=https -Jhost=ci-cd-netlify-project-rakib-2026.netlify.app \

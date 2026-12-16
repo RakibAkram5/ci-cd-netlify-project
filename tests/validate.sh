@@ -13,7 +13,7 @@ echo "=== Running project validation tests ==="
 echo
 
 # 1. Required files exist
-for f in index.html css/style.css js/script.js README.md SECRETS_SETUP.md .env.example .github/workflows/ci-cd.yml tests/check_jmeter.py jmeter/load-test.jmx; do
+for f in index.html css/style.css js/script.js README.md SECRETS_SETUP.md .env.example .github/workflows/ci-cd.yml tests/check_jmeter.py tests/jmeter/load-test.jmx; do
   if [ -f "$f" ]; then pass "File exists: $f"; else fail "Missing file: $f"; fi
 done
 

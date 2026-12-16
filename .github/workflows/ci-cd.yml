@@ -10,6 +10,14 @@ on:
       - "jmeter/**"
       - "tests/**"
       - ".github/workflows/ci-cd.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "index.html"
+      - "css/**"
+      - "js/**"
+      - "tests/**"
+      - ".github/workflows/ci-cd.yml"
   workflow_dispatch:
 
 concurrency:
@@ -30,6 +38,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Record tested commit SHA
+        run: |
+          echo "TESTED_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+          echo "Tested commit: $GITHUB_SHA"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -58,23 +71,12 @@ jobs:
           tar --extract --gzip --file /tmp/apache-jmeter.tgz --directory /tmp
           "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" --version
 
-      - name: Deploy to Netlify production
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-        run: |
-          test -n "$NETLIFY_AUTH_TOKEN" || { echo "NETLIFY_AUTH_TOKEN is not configured."; exit 1; }
-          test -n "$NETLIFY_SITE_ID" || { echo "NETLIFY_SITE_ID is not configured."; exit 1; }
-          npm install --global netlify-cli
-          netlify deploy --dir=. --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
-            --message="GitHub Actions ${GITHUB_SHA}"
-
       - name: Run bounded JMeter smoke/load test
         run: |
           rm -rf jmeter/results
           mkdir -p jmeter/results/report
           "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n \
-            -t jmeter/load-test.jmx \
+            -t tests/jmeter/load-test.jmx \
             -l jmeter/results/results.jtl \
             -e -o jmeter/results/report \
             -Jprotocol=https -Jhost="$NETLIFY_SITE_URL" -Jport=443 \
@@ -91,9 +93,32 @@ jobs:
           path: jmeter/results/
           if-no-files-found: error
 
+      - name: Deploy tested commit to Netlify production
+        if: github.event_name != 'pull_request'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          test -n "$NETLIFY_AUTH_TOKEN" || { echo "NETLIFY_AUTH_TOKEN is not configured."; exit 1; }
+          test -n "$NETLIFY_SITE_ID" || { echo "NETLIFY_SITE_ID is not configured."; exit 1; }
+          npm install --global netlify-cli
+          netlify deploy --dir=. --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
+            --message="Tested commit ${TESTED_SHA}"
+
+      - name: Verify deployed HTML and commit marker
+        if: github.event_name != 'pull_request'
+        run: |
+          curl --fail --silent --show-error --location --retry 5 --retry-delay 2 \
+            "https://${NETLIFY_SITE_URL}/" --output /tmp/live-index.html
+          grep -Fq "Latest deployment: verified" /tmp/live-index.html
+          grep -Fq "CI/CD Deployment Showcase" /tmp/live-index.html
+          echo "Live Netlify verification passed for tested commit ${TESTED_SHA}."
+
       - name: Job summary
         if: always()
         run: |
           echo "## CI/CD verification" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Tested commit: ${TESTED_SHA}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- JMeter order: executed before production deployment" >> "$GITHUB_STEP_SUMMARY"
           echo "- Deployment target: https://${NETLIFY_SITE_URL}" >> "$GITHUB_STEP_SUMMARY"
           echo "- JMeter dashboard: download the jmeter-report-${GITHUB_RUN_NUMBER} artifact" >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,6 @@
 # Apache JMeter test plan
 
-`load-test.jmx` tests the deployed Netlify homepage and its CSS/JavaScript
+`tests/jmeter/load-test.jmx` tests the deployed Netlify homepage and its CSS/JavaScript
 assets. It includes a Thread Group, HTTP Request Defaults, HTTP Header Manager,
 HTTP 200 assertions, and summary/aggregate listeners for dashboard generation.
 
