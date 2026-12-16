@@ -1,4 +1,4 @@
-name: CI/CD - Validate, Deploy, and Load Test
+name: CI/CD - Validate, Deploy, Load Test, Verify
 
 on:
   push:
@@ -7,57 +7,125 @@ on:
       - "index.html"
       - "css/**"
       - "js/**"
-      - "jmeter/**"
       - "tests/**"
+      - "jmeter/**"
       - ".github/workflows/ci-cd.yml"
   pull_request:
     branches: [main]
-    paths:
-      - "index.html"
-      - "css/**"
-      - "js/**"
-      - "tests/**"
-      - ".github/workflows/ci-cd.yml"
   workflow_dispatch:
 
 concurrency:
   group: netlify-deploy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  NETLIFY_SITE_URL: ci-cd-netlify-project-rakib-2026.netlify.app
+  NETLIFY_SITE_URL: https://ci-cd-netlify-project-rakib-2026.netlify.app
   JMETER_VERSION: 5.6.3
 
 jobs:
-  validate-deploy-load-test:
-    name: Validate, deploy, and verify performance
+  validate:
+    name: Validate Application
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout exact commit
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
-      - name: Record tested commit SHA
-        run: |
-          echo "TESTED_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
-          echo "Tested commit: $GITHUB_SHA"
+      - name: Record exact commit SHA
+        run: echo "TESTED_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
-      - name: Install validation tools
+      - name: Install HTML validator
         run: npm install --global html-validate
 
-      - name: Validate HTML and project files
+      - name: Validate HTML and application files
         run: |
           html-validate index.html
           bash tests/validate.sh
 
-      - name: Set up Java
+      - name: Prepare exact static deployment
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          sed "s#</head>#  <meta name=\"deployment-commit\" content=\"$GITHUB_SHA\">\\n</head>#" index.html > "$RUNNER_TEMP/site/index.html"
+          html-validate "$RUNNER_TEMP/site/index.html"
+          cp -R css js "$RUNNER_TEMP/site/"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/site/commit.txt"
+
+      - name: Upload validated site
+        uses: actions/upload-artifact@v4
+        with:
+          name: validated-site-${{ github.sha }}
+          path: ${{ runner.temp }}/site/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy-netlify:
+    name: Deploy to Netlify Production
+    needs: validate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download validated site for exact commit
+        uses: actions/download-artifact@v4
+        with:
+          name: validated-site-${{ github.sha }}
+          path: site
+
+      - name: Verify artifact commit identity
+        run: test "$(cat site/commit.txt)" = "$GITHUB_SHA"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Deploy to Netlify production
+        id: deploy
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: |
+          test -n "$NETLIFY_AUTH_TOKEN" || { echo "NETLIFY_AUTH_TOKEN is not configured."; exit 1; }
+          test -n "$NETLIFY_SITE_ID" || { echo "NETLIFY_SITE_ID is not configured."; exit 1; }
+          npm install --global netlify-cli
+          netlify deploy --dir=site --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
+            --message="Commit $GITHUB_SHA" | tee "$RUNNER_TEMP/netlify-deploy.log"
+          echo "deployment_url=$NETLIFY_SITE_URL" >> "$GITHUB_OUTPUT"
+          echo "deployed_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Record deployment metadata
+        run: |
+          echo "DEPLOYMENT_URL=$NETLIFY_SITE_URL" >> "$GITHUB_ENV"
+          echo "DEPLOYED_SHA=$GITHUB_SHA" >> "$GITHUB_ENV"
+
+      - name: Publish deployment metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-metadata-${{ github.sha }}
+          path: site/commit.txt
+          if-no-files-found: error
+          retention-days: 1
+
+  jmeter-load-test:
+    name: Apache JMeter Load Testing
+    needs: deploy-netlify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,58 +135,71 @@ jobs:
         run: |
           curl --fail --silent --show-error --location \
             "https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz" \
-            --output /tmp/apache-jmeter.tgz
-          tar --extract --gzip --file /tmp/apache-jmeter.tgz --directory /tmp
-          "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" --version
+            --output "$RUNNER_TEMP/apache-jmeter.tgz"
+          tar --extract --gzip --file "$RUNNER_TEMP/apache-jmeter.tgz" --directory "$RUNNER_TEMP"
+          "$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}/bin/jmeter" --version
 
-      - name: Run bounded JMeter smoke/load test
+      - name: Run JMeter against live production deployment
         run: |
-          rm -rf jmeter/results
-          mkdir -p jmeter/results/report
-          "/tmp/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n \
+          mkdir -p results
+          "$RUNNER_TEMP/apache-jmeter-${JMETER_VERSION}/bin/jmeter" -n \
             -t tests/jmeter/load-test.jmx \
-            -l jmeter/results/results.jtl \
-            -e -o jmeter/results/report \
-            -Jprotocol=https -Jhost="$NETLIFY_SITE_URL" -Jport=443 \
+            -l results/results.jtl \
+            -e -o results/html-report \
+            -Jprotocol=https -Jhost=ci-cd-netlify-project-rakib-2026.netlify.app -Jport=443 \
             -Jusers=10 -Jrampup=10 -Jloops=2 -Jthinktime=1000
 
-      - name: Check JMeter thresholds and publish summary
-        run: python3 tests/check_jmeter.py jmeter/results/results.jtl
+      - name: Calculate metrics and enforce thresholds
+        if: always() && hashFiles('results/results.jtl') != ''
+        run: python3 tests/check_jmeter.py results/results.jtl
 
       - name: Upload JMeter dashboard and results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: jmeter-report-${{ github.run_number }}
-          path: jmeter/results/
+          path: results/
           if-no-files-found: error
 
-      - name: Deploy tested commit to Netlify production
-        if: github.event_name != 'pull_request'
-        env:
-          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
-          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
-        run: |
-          test -n "$NETLIFY_AUTH_TOKEN" || { echo "NETLIFY_AUTH_TOKEN is not configured."; exit 1; }
-          test -n "$NETLIFY_SITE_ID" || { echo "NETLIFY_SITE_ID is not configured."; exit 1; }
-          npm install --global netlify-cli
-          netlify deploy --dir=. --prod --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" \
-            --message="Tested commit ${TESTED_SHA}"
+      - name: Explain production deployment status
+        if: failure()
+        run: echo "JMeter failed after production deployment; production remains deployed and was not rolled back." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify deployed HTML and commit marker
-        if: github.event_name != 'pull_request'
+  verify-deployment:
+    name: Verify Live Netlify Deployment
+    needs: jmeter-load-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download deployed commit identity
+        uses: actions/download-artifact@v4
+        with:
+          name: deployment-metadata-${{ github.sha }}
+
+      - name: Verify live response, expected HTML, and commit identity
         run: |
+          test "$(cat commit.txt)" = "$GITHUB_SHA"
           curl --fail --silent --show-error --location --retry 5 --retry-delay 2 \
-            "https://${NETLIFY_SITE_URL}/" --output /tmp/live-index.html
-          grep -Fq "Latest deployment: verified" /tmp/live-index.html
-          grep -Fq "CI/CD Deployment Showcase" /tmp/live-index.html
-          echo "Live Netlify verification passed for tested commit ${TESTED_SHA}."
+            "$NETLIFY_SITE_URL/" --output "$RUNNER_TEMP/live-index.html"
+          grep -Fq "CI/CD Deployment Showcase" "$RUNNER_TEMP/live-index.html"
+          grep -Fq "Latest deployment: verified" "$RUNNER_TEMP/live-index.html"
+          grep -Fq "name=\"deployment-commit\" content=\"$GITHUB_SHA\"" "$RUNNER_TEMP/live-index.html"
+          sed "s#</head>#  <meta name=\"deployment-commit\" content=\"$GITHUB_SHA\">\\n</head>#" index.html > "$RUNNER_TEMP/expected-index.html"
+          cmp "$RUNNER_TEMP/expected-index.html" "$RUNNER_TEMP/live-index.html"
 
-      - name: Job summary
+      - name: Publish final workflow summary
         if: always()
         run: |
-          echo "## CI/CD verification" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Tested commit: ${TESTED_SHA}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- JMeter order: executed before production deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Deployment target: https://${NETLIFY_SITE_URL}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- JMeter dashboard: download the jmeter-report-${GITHUB_RUN_NUMBER} artifact" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## CI/CD deployment and load test"
+            echo "- Commit SHA: $GITHUB_SHA"
+            echo "- Deployment URL: $NETLIFY_SITE_URL"
+            echo "- Order: validation → Netlify production deployment → JMeter → live verification"
+            echo "- JMeter: 10 users, 10-second ramp-up, 2 iterations"
+            echo "- JMeter artifact: jmeter-report-${GITHUB_RUN_NUMBER}"
+            echo "- A failed JMeter test does not roll back the production deployment."
+          } >> "$GITHUB_STEP_SUMMARY"
