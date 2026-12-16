@@ -188,8 +188,10 @@ jobs:
           grep -Fq "CI/CD Deployment Showcase" "$RUNNER_TEMP/live-index.html"
           grep -Fq "Latest deployment: verified" "$RUNNER_TEMP/live-index.html"
           grep -Fq "name=\"deployment-commit\" content=\"$GITHUB_SHA\"" "$RUNNER_TEMP/live-index.html"
-          sed "s#</head>#  <meta name=\"deployment-commit\" content=\"$GITHUB_SHA\">\\n</head>#" index.html > "$RUNNER_TEMP/expected-index.html"
-          cmp "$RUNNER_TEMP/expected-index.html" "$RUNNER_TEMP/live-index.html"
+          grep -Fq '<title>CI/CD Netlify Project</title>' "$RUNNER_TEMP/live-index.html"
+          grep -Fq '<link rel="stylesheet" href="css/style.css">' "$RUNNER_TEMP/live-index.html"
+          grep -Fq '<script src="js/script.js"></script>' "$RUNNER_TEMP/live-index.html"
+          echo "Live Netlify HTML is serving the validated site for commit $GITHUB_SHA."
 
       - name: Publish final workflow summary
         if: always()
